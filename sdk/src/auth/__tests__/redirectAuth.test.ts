@@ -2,6 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { redirectAuth } from '../redirectAuth';
 import { EntryState, EventTypes } from '@enums/index';
 import type { AuthPayload } from '@dimo-types/index';
+import { takeRedirectState } from '@storage/storageManager';
+
+// An RFC 7638 thumbprint: 43 base64url characters.
+const JKT = 'NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs';
+const STATE = 'attempt_0123456789abcdef';
 
 const BASE: AuthPayload = {
   entryState: EntryState.EMAIL_INPUT,
@@ -89,5 +94,77 @@ describe('redirectAuth', () => {
     );
     expect(warn).toHaveBeenCalledTimes(1);
     warn.mockRestore();
+  });
+
+  describe('app DID sign-in', () => {
+    const DID_BASE: AuthPayload = { ...BASE, clientId: 'did:dimo:app' };
+
+    it("puts jkt and the app's dimoState in the redirect query", () => {
+      const assign = stubLocation();
+      redirectAuth(
+        { ...DID_BASE, jkt: JKT, dimoState: STATE },
+        { eventType: EventTypes.SHARE_VEHICLES_DATA }
+      );
+      const url = new URL(assign.mock.calls[0][0]);
+      expect(url.searchParams.get('jkt')).toBe(JKT);
+      expect(url.searchParams.getAll('dimoState')).toEqual([STATE]);
+      expect(url.searchParams.get('clientId')).toBe('did:dimo:app');
+    });
+
+    it("keeps the app's dimoState as this tab's nonce, so its return is accepted", () => {
+      stubLocation();
+      redirectAuth(
+        { ...DID_BASE, jkt: JKT, dimoState: STATE },
+        { eventType: EventTypes.SHARE_VEHICLES_DATA }
+      );
+      expect(takeRedirectState(STATE)).toBe(true);
+    });
+
+    it('sends jkt for a share as well', () => {
+      const assign = stubLocation();
+      redirectAuth(
+        { ...DID_BASE, entryState: EntryState.VEHICLE_MANAGER, jkt: JKT },
+        { eventType: EventTypes.SHARE_VEHICLES_DATA, permissions: '11' }
+      );
+      const url = new URL(assign.mock.calls[0][0]);
+      expect(url.searchParams.get('entryState')).toBe('VEHICLE_MANAGER');
+      expect(url.searchParams.get('jkt')).toBe(JKT);
+    });
+
+    it('refuses a malformed jkt without leaving the page', () => {
+      const assign = stubLocation();
+      const onError = vi.fn();
+      redirectAuth(
+        { ...DID_BASE, onError, jkt: 'not-a-thumbprint' },
+        { eventType: EventTypes.SHARE_VEHICLES_DATA }
+      );
+      expect(assign).not.toHaveBeenCalled();
+      expect(onError).toHaveBeenCalledTimes(1);
+      expect(onError.mock.calls[0][0].message).toMatch(/jkt/);
+    });
+
+    it('refuses a dimoState the login would drop', () => {
+      const assign = stubLocation();
+      const onError = vi.fn();
+      redirectAuth(
+        { ...DID_BASE, onError, jkt: JKT, dimoState: 'short' },
+        { eventType: EventTypes.SHARE_VEHICLES_DATA }
+      );
+      expect(assign).not.toHaveBeenCalled();
+      expect(onError.mock.calls[0][0].message).toMatch(/dimoState/);
+    });
+  });
+
+  it('sends no jkt and a fresh dimoState for a v1 request, as before', () => {
+    const assign = stubLocation();
+    redirectAuth(BASE, { eventType: EventTypes.SHARE_VEHICLES_DATA });
+    const url = new URL(assign.mock.calls[0][0]);
+    expect(url.searchParams.get('dimoState')).toMatch(/^[0-9a-f]{32}$/);
+    expect([...url.searchParams.keys()]).toEqual([
+      'clientId',
+      'entryState',
+      'redirectUri',
+      'dimoState',
+    ]);
   });
 });

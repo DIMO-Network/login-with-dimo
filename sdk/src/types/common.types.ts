@@ -49,6 +49,10 @@ export type LoginPrompt = 'select_account' | 'login';
 export type RedirectResponseMode = 'query' | 'fragment';
 
 export interface AuthData {
+  /**
+   * The user's DIMO token. An app DID (a `did:dimo` client ID) gets no token:
+   * it gets `signInCode` instead.
+   */
   token: string;
   /**
    * The user's email, present only when they chose to share it with this app
@@ -57,6 +61,7 @@ export interface AuthData {
   email?: string;
   transactionHash?: string;
   transactionReceipt?: TransactionReceipt;
+  /** Vehicles the user shared: token IDs, or car DIDs for an app DID. */
   sharedVehicles?: string[];
   /** Vehicles the user stopped sharing with this app (Manage → Stop sharing). */
   revokedVehicles?: string[];
@@ -65,6 +70,49 @@ export interface AuthData {
   accountGranted?: boolean;
   signature?: `0x${string}`;
   signer?: `0x${string}`;
+  /**
+   * An app DID's sign-in, when the button sent `jkt`: a one-time code that
+   * your backend redeems with `redeemSignInCode` and the DPoP key whose
+   * thumbprint was `jkt`.
+   */
+  signInCode?: string;
+  /** The `dimoState` the button sent, back with an app DID's answer. */
+  dimoState?: string;
+  /** An app DID's share: the grant URIs, one for each of `sharedVehicles`. */
+  grants?: string[];
+}
+
+/**
+ * Sign-in for an app DID (a `did:dimo` client ID). See "Sign in with an app
+ * DID" in the README. A v1 client ID ignores both.
+ */
+export interface AppSignInParams {
+  /**
+   * The RFC 7638 thumbprint (43 base64url characters) of the P-256 DPoP key
+   * your backend made for this sign-in attempt. The login then returns a
+   * sign-in code bound to that key. Required for a plain login from an app
+   * DID; optional for a share.
+   */
+  jkt?: string;
+  /**
+   * Your id for this attempt, 16 to 128 characters of `A-Z a-z 0-9 _ -`,
+   * returned with the code so your backend can find the attempt's key. In
+   * redirect mode it is also the one-time state the SDK checks on the way
+   * back; without it the SDK makes its own.
+   */
+  dimoState?: string;
+}
+
+/** What `DimoAuthProvider`'s `onAppSignIn` receives after a redirect back. */
+export interface AppSignInData {
+  /** Redeem it on your backend with `redeemSignInCode`. */
+  signInCode: string;
+  /** The state the redirect was sent with (yours, if you passed one). */
+  dimoState: string;
+  /** A share: the car DIDs shared. */
+  sharedVehicles?: string[];
+  /** A share: the grant URIs, one for each of `sharedVehicles`. */
+  grants?: string[];
 }
 
 export interface DimoActionParams {

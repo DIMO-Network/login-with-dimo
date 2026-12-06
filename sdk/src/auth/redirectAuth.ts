@@ -8,6 +8,7 @@ import {
   TransactionData,
 } from '@dimo-types/index';
 import { rememberEmailRequest, startRedirectState } from '@storage/storageManager';
+import { appSignInParamsError } from '@utils/appSignIn';
 
 // Every value here goes into the query string, so cloudEvent is pre-encoded.
 type RedirectAuthData = BaseAuthParams &
@@ -95,9 +96,16 @@ const transformCloudEvent = (cloudEvent: CloudEventAgreement[] | undefined) => {
 export const redirectAuth = (payload: AuthPayload, data: DimoActionPayload) => {
   const { dimoLogin } = payload;
 
+  const invalid = appSignInParamsError(payload);
+  if (invalid) {
+    payload.onError(invalid);
+    return;
+  }
+
   // The login returns it as `dimoState`; without it the return can't be told
-  // from a forged link, so it wouldn't be accepted.
-  const dimoState = startRedirectState();
+  // from a forged link, so it wouldn't be accepted. An app DID's own state
+  // (its backend's attempt id) is used as it is.
+  const dimoState = startRedirectState(payload.dimoState);
   if (!dimoState) {
     payload.onError(new Error('Redirect mode needs sessionStorage, which this browser blocks'));
     return;
@@ -122,6 +130,7 @@ export const redirectAuth = (payload: AuthPayload, data: DimoActionPayload) => {
     AuthParam.EntryState,
     AuthParam.ExpirationDate,
     AuthParam.ForceEmail,
+    AuthParam.Jkt,
     AuthParam.Language,
     AuthParam.LoginHint,
     AuthParam.MessageData,

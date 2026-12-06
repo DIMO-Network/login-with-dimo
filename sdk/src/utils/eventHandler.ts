@@ -68,7 +68,12 @@ const handleAuthResponse = (
   extraData: Record<string, unknown>
 ): void => {
   processAuthResponse(
-    { ...data, ...extraData },
+    {
+      ...data,
+      ...extraData,
+      // The login echoes the app's dimoState; the one sent stands in if not.
+      dimoState: data.dimoState ?? (extraData.dimoState as string | undefined),
+    },
     handlers.setAuthenticated,
     handlers.onSuccess,
     extraData.emailRequest as EmailRequest | undefined
@@ -174,6 +179,8 @@ export const createMessageHandler = (
     language,
     prompt,
     loginHint,
+    jkt,
+    dimoState,
   } = basePayload;
 
   const { target, origin, mode, onStop } = config;
@@ -213,6 +220,11 @@ export const createMessageHandler = (
         altTitle,
         prompt,
         loginHint,
+        // An app DID's key and attempt: who is asking, so with AUTH_INIT and
+        // never with the action payload, which the login takes no caller
+        // keys from. Left out for a v1 request.
+        ...(jkt && { jkt }),
+        ...(dimoState && { dimoState }),
         eventType: MessageEventType.AUTH_INIT,
       };
       sendMessageToTarget(target, initialMessage, origin, onError);
@@ -231,7 +243,7 @@ export const createMessageHandler = (
       eventType,
       messageData,
       { onSuccess, onError, setAuthenticated },
-      { emailRequest }
+      { emailRequest, dimoState }
     );
   };
 

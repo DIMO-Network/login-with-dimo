@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 
+import type { AppSignInData } from '@dimo-types/index';
 import { isTokenExpired } from '@token/tokenManager';
 import {
   clearEmailFromLocalStorage,
+  clearLoggedOut,
   clearSessionData,
   getRememberedEmailRequest,
   isValidCookieStringValue,
@@ -14,8 +16,10 @@ import {
 
 // What the login adds to the redirect URI for the SDK. Removed once read, so
 // the token isn't left in the address bar and history or read again on reload.
-// Other keys (error, transactionHash, signature…) stay for the app to read.
-const SESSION_PARAMS = ['token', 'walletAddress', 'email', 'logout'];
+// signInCode is an app DID's: a credential as the token is. Other keys
+// (error, transactionHash, signature, sharedVehicles, grants…) stay for the
+// app to read.
+const SESSION_PARAMS = ['token', 'walletAddress', 'email', 'logout', 'signInCode'];
 
 const CONSUMED_KEYS = [...SESSION_PARAMS, 'dimoState'];
 
@@ -50,21 +54,29 @@ const cleanAddressBar = () => {
 const carriesSession = (p: URLSearchParams) =>
   SESSION_PARAMS.some((key) => p.has(key));
 
+/** A comma-joined list from the login's redirect, or undefined. */
+const listParam = (value: string | null) => (value ? value.split(',') : undefined);
+
+export interface RedirectReturn {
+  tokenStored: boolean;
+  logout: boolean;
+  /** An app DID's answer, for DimoAuthProvider's onAppSignIn. */
+  appSignIn?: AppSignInData;
+}
+
 /**
  * Handles the login's redirect back: stores the session it returns, or clears
- * it for a logout. Only for a redirect this tab started, whose `dimoState`
- * matches the one redirectAuth kept: anyone can link to the app with a token,
- * wallet or email of their choosing, or with `logout=true`.
+ * it for a logout; an app DID's sign-in code is returned, not stored. Only for
+ * a redirect this tab started, whose `dimoState` matches the one redirectAuth
+ * kept: anyone can link to the app with a token, wallet, email or sign-in code
+ * of their choosing, or with `logout=true`.
  *
  * The session comes back in the query, or in the fragment when the app opted
  * into `redirectResponseMode: 'fragment'`. A fragment is used only when it
  * carries the matching `dimoState`, and is preferred when both do. Once the
  * state matches, the consumed keys are always removed from both places.
  */
-export const consumeRedirectReturn = (): {
-  tokenStored: boolean;
-  logout: boolean;
-} => {
+export const consumeRedirectReturn = (): RedirectReturn => {
   const nothing = { tokenStored: false, logout: false };
   const rawFragment = fragmentOf(window.location.hash);
   const sources = [
@@ -84,6 +96,28 @@ export const consumeRedirectReturn = (): {
     clearSessionData();
     cleanAddressBar();
     return { tokenStored: false, logout: true };
+  }
+
+  // An app DID's answer has no token: a sign-in code for the app's backend.
+  // A share's cars and grants are in the query (a fragment carries only the
+  // code and dimoState) and stay there, as v1's sharedVehicles do.
+  const signInCode = params.get('signInCode');
+  if (signInCode) {
+    const query = new URLSearchParams(window.location.search);
+    const sharedVehicles = listParam(params.get('sharedVehicles') ?? query.get('sharedVehicles'));
+    const grants = listParam(params.get('grants') ?? query.get('grants'));
+    // A completed sign-in ends the account chooser logout() asked for.
+    clearLoggedOut();
+    cleanAddressBar();
+    return {
+      ...nothing,
+      appSignIn: {
+        signInCode,
+        dimoState: params.get('dimoState') as string,
+        ...(sharedVehicles && { sharedVehicles }),
+        ...(grants && { grants }),
+      },
+    };
   }
 
   const token = params.get('token');
@@ -113,14 +147,26 @@ export const consumeRedirectReturn = (): {
   return { tokenStored: true, logout: false };
 };
 
-export const useRedirectReturn = () => {
+/**
+ * Reads the login's redirect back once, on mount. An app DID's sign-in code
+ * goes to `onAppSignIn`; the address bar no longer has it afterwards.
+ */
+export const useRedirectReturn = (onAppSignIn?: (data: AppSignInData) => void) => {
   const [isTokenStored, setIsTokenStored] = useState(false);
   const [hasLogoutParam, setHasLogoutParam] = useState(false);
 
   useEffect(() => {
-    const { tokenStored, logout } = consumeRedirectReturn();
+    const { tokenStored, logout, appSignIn } = consumeRedirectReturn();
     setIsTokenStored(tokenStored);
     setHasLogoutParam(logout);
+    if (!appSignIn) return;
+    if (onAppSignIn) {
+      onAppSignIn(appSignIn);
+    } else {
+      console.warn(
+        'Login with DIMO returned a sign-in code, but DimoAuthProvider has no onAppSignIn to hand it to.'
+      );
+    }
   }, []);
 
   return { isTokenStored, hasLogoutParam };

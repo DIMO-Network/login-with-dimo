@@ -20,6 +20,9 @@ export interface MessageData {
   clientId?: string;
   tokenId?: number;
   privateKey?: `0x${string}`;
+  signInCode?: string;
+  dimoState?: string;
+  grants?: string[];
 }
 
 export interface MessageHandlerConfig {

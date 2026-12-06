@@ -1,5 +1,6 @@
 import {
   clearEmailFromLocalStorage,
+  clearLoggedOut,
   clearSessionData,
   isValidCookieStringValue,
   storeEmailInLocalStorage,
@@ -17,12 +18,31 @@ export const processAuthResponse = (
     revokedVehicles,
     extendedVehicles,
     accountGranted,
+    signInCode,
+    dimoState,
+    grants,
   }: MessageData,
   setAuthenticated: (status: boolean) => void,
   onSuccess: (data: AuthData) => void,
   /** What the button asked for; `none` leaves the stored email alone. */
   emailRequest?: EmailRequest
 ) => {
+  // An app DID (a did:dimo client ID) gets no token: a sign-in code for its
+  // backend to redeem, and for a share the cars and grants. The SDK stores
+  // nothing, so isAuthenticated stays as it was; the app's backend holds the
+  // session. AuthData's token is typed as always present for v1 apps.
+  if (!token && (signInCode || grants)) {
+    // A completed sign-in ends the account chooser logout() asked for.
+    if (signInCode) clearLoggedOut();
+    onSuccess({
+      ...(signInCode && { signInCode }),
+      ...(dimoState && { dimoState }),
+      ...(sharedVehicles && { sharedVehicles }),
+      ...(grants && { grants }),
+    } as AuthData);
+    return;
+  }
+
   // A plain login returns the token (and email, if shared); a share also
   // returns what changed (shared, extended or revoked vehicles, accountGranted).
   storeWalletAddressInLocalStorage(walletAddress);
