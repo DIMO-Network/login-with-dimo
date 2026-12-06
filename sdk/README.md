@@ -285,19 +285,21 @@ import {
   type DpopKey,
 } from '@dimo-network/transactions/accounts/auth';
 
-const attempts = new Map<string, DpopKey>(); // dimoState → key; expire entries after 10 minutes
+const attempts = new Map<string, DpopKey>(); // dimoState → key
+const ATTEMPT_TTL_MS = 10 * 60 * 1000; // time to sign in, then the code's 5 minutes
 
 app.post('/dimo/attempt', async (req, res) => {
   const dpopKey = await generateDpopKey();
   const dimoState = randomBytes(16).toString('base64url');
   attempts.set(dimoState, dpopKey);
+  setTimeout(() => attempts.delete(dimoState), ATTEMPT_TTL_MS);
   res.json({ dimoState, jkt: await jwkThumbprint(await dpopKey.jwk()) });
 });
 ```
 
-The private key can't be exported, so the server that made it has to redeem the code.
+A code lives 5 minutes from when the person finishes signing in, so the key has to outlive the sign-in too; once it's gone, the attempt's code can't be redeemed. The private key can't be exported, so the server that made it has to redeem the code.
 
-**3. Frontend: pass `jkt` and `dimoState`** to the button, and send what comes back to your backend. Fetch a new attempt for each sign-in.
+**3. Frontend: pass `jkt` and `dimoState`** to the button (a `jkt` without a `dimoState` goes to `onError`), and send what comes back to your backend. Fetch a new attempt for each sign-in, and again if the page has been open longer than the attempt lasts.
 
 ```tsx
 const [attempt, setAttempt] = useState<{ dimoState: string; jkt: string }>();
@@ -327,7 +329,7 @@ Popup mode: `onSuccess` receives `signInCode` and `dimoState`.
 )}
 ```
 
-Redirect mode: the page reloads, so `DimoAuthProvider`'s `onAppSignIn` receives them, once. Render the provider on the page at `redirectUri`. The SDK accepts the answer only when its `dimoState` is the one this tab sent, and then removes `signInCode` and `dimoState` from the address bar. With `redirectResponseMode: 'fragment'` the code stays out of your server's logs.
+Redirect mode: the page reloads, so `DimoAuthProvider`'s `onAppSignIn` receives them, once. Render the provider on the page at `redirectUri`. The login answers an app DID in the URL fragment by default, which browsers don't send to your server or in `Referer` headers. The SDK accepts the answer only when its `dimoState` is the one this tab sent, and then removes `signInCode` and `dimoState` from the address bar; it removes a `signInCode` whose `dimoState` doesn't match as well, without using it.
 
 ```tsx
 <DimoAuthProvider onAppSignIn={redeem}>
@@ -367,6 +369,8 @@ app.post('/dimo/redeem', async (req, res) => {
 
 `redeemSignInCode` checks that the token is for your app, bound to your key and about a `did:dimo` DID, and throws when dauth refuses the code (used, expired, or another key's).
 
+Binding the code to `jkt` works like PKCE, not like client authentication: no other key can redeem the code, but anyone can start an attempt through your backend, and a code that leaks from such an attempt can be redeemed through it within its 5 minutes. Keep codes out of logs.
+
 ## Component Descriptions and Parameters
 
 ### LoginWithDimo
@@ -393,7 +397,7 @@ The `LoginWithDimo` component allows users to authenticate with DIMO.
 | `prompt`               | `'select_account'` shows the account chooser; `'login'` requires a fresh sign-in | none (the chooser after `logout()`, until a login completes) | `'select_account' \| 'login'` | No |
 | `loginHint`            | Pre-fills the email on the sign-in step. In redirect mode it travels in the login URL. | `undefined` | `string` | No |
 | `jkt`                  | App DIDs: the thumbprint of the DPoP key your backend made for this attempt. See [Sign in with an app DID](#sign-in-with-an-app-did). | `undefined` | `string` | For an app DID |
-| `dimoState`            | App DIDs: your id for this attempt (16 to 128 of `A-Z a-z 0-9 _ -`), returned with the code. | redirect mode makes one | `string` | No |
+| `dimoState`            | App DIDs: your id for this attempt (16 to 128 of `A-Z a-z 0-9 _ -`), returned with the code. | redirect mode makes one | `string` | With `jkt` |
 
 ### ShareVehiclesWithDimo
 
@@ -420,7 +424,7 @@ The `ShareVehiclesWithDimo` component allows users to share their vehicles data 
 | `prompt`             | `'select_account'` shows the account chooser; `'login'` requires a fresh sign-in | none (the chooser after `logout()`, until a login completes) | `'select_account' \| 'login'` | No |
 | `loginHint`          | Pre-fills the email on the sign-in step. In redirect mode it travels in the login URL. | `undefined` | `string` | No |
 | `jkt`                | App DIDs: the thumbprint of your backend's DPoP key; with it, the share also signs the person in. See [Sign in with an app DID](#sign-in-with-an-app-did). | `undefined` | `string` | No |
-| `dimoState`          | App DIDs: your id for this attempt, returned with the answer.               | redirect mode makes one                 | `string`                       | No        |
+| `dimoState`          | App DIDs: your id for this attempt, returned with the answer.               | redirect mode makes one                 | `string`                       | With `jkt` |
 
 `onSuccess` receives:
 

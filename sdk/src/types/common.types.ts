@@ -96,9 +96,9 @@ export interface AppSignInParams {
   jkt?: string;
   /**
    * Your id for this attempt, 16 to 128 characters of `A-Z a-z 0-9 _ -`,
-   * returned with the code so your backend can find the attempt's key. In
-   * redirect mode it is also the one-time state the SDK checks on the way
-   * back; without it the SDK makes its own.
+   * returned with the code so your backend can find the attempt's key.
+   * Required with `jkt`. In redirect mode it is also the one-time state the
+   * SDK checks on the way back; without it the SDK makes its own.
    */
   dimoState?: string;
 }

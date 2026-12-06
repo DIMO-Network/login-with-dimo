@@ -30,24 +30,25 @@ const fragmentOf = (hash: string) => hash.replace(/^#/, '');
 
 // Raw segments are filtered so the app's own content isn't re-encoded. A
 // percent-encoded key is read but not stripped; the login never emits one.
-const stripFragment = (hash: string): string => {
+const stripFragment = (hash: string, keys: string[]): string => {
   const raw = fragmentOf(hash);
   if (!FRAGMENT_MARKER.test(raw)) return hash;
   const rest = raw
     .split('&')
-    .filter((part) => !CONSUMED_KEYS.includes(part.split('=')[0]));
+    .filter((part) => !keys.includes(part.split('=')[0]));
   return rest.length ? `#${rest.join('&')}` : '';
 };
 
-// Removes the consumed keys from both the query and the fragment.
-const cleanAddressBar = () => {
+// Removes `keys` (all the consumed keys by default) from both the query and
+// the fragment.
+const cleanAddressBar = (keys: string[] = CONSUMED_KEYS) => {
   const query = new URLSearchParams(window.location.search);
-  CONSUMED_KEYS.forEach((key) => query.delete(key));
+  keys.forEach((key) => query.delete(key));
   const search = query.toString();
   window.history.replaceState(
     window.history.state,
     '',
-    `${window.location.pathname}${search ? `?${search}` : ''}${stripFragment(window.location.hash)}`
+    `${window.location.pathname}${search ? `?${search}` : ''}${stripFragment(window.location.hash, keys)}`
   );
 };
 
@@ -88,6 +89,11 @@ export const consumeRedirectReturn = (): RedirectReturn => {
   // `find` stops at the first match, which uses the nonce up.
   const params = sources.find((p) => takeRedirectState(p.get('dimoState')));
   if (!params) {
+    // A sign-in code from an attempt this tab didn't start is still a live
+    // credential for its 5 minutes, redeemable through the app's backend by
+    // whoever started that attempt: don't leave it in the address bar or
+    // history. The rest stays as it was.
+    if (sources.some((p) => p.has('signInCode'))) cleanAddressBar(['signInCode']);
     console.warn("Ignored a Login with DIMO return this page didn't start.");
     return nothing;
   }

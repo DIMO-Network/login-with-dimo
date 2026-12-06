@@ -123,7 +123,7 @@ describe('redirectAuth', () => {
     it('sends jkt for a share as well', () => {
       const assign = stubLocation();
       redirectAuth(
-        { ...DID_BASE, entryState: EntryState.VEHICLE_MANAGER, jkt: JKT },
+        { ...DID_BASE, entryState: EntryState.VEHICLE_MANAGER, jkt: JKT, dimoState: STATE },
         { eventType: EventTypes.SHARE_VEHICLES_DATA, permissions: '11' }
       );
       const url = new URL(assign.mock.calls[0][0]);
@@ -152,6 +152,18 @@ describe('redirectAuth', () => {
       );
       expect(assign).not.toHaveBeenCalled();
       expect(onError.mock.calls[0][0].message).toMatch(/dimoState/);
+    });
+
+    // Without it the code comes back with no attempt id, and the backend
+    // can't find the key to redeem it with.
+    it('refuses jkt without dimoState', () => {
+      const assign = stubLocation();
+      const onError = vi.fn();
+      redirectAuth({ ...DID_BASE, onError, jkt: JKT }, { eventType: EventTypes.SHARE_VEHICLES_DATA });
+      expect(assign).not.toHaveBeenCalled();
+      expect(onError).toHaveBeenCalledTimes(1);
+      expect(onError.mock.calls[0][0].message).toMatch(/dimoState/);
+      expect(sessionStorage.getItem('dimo_redirect_state')).toBeNull();
     });
   });
 

@@ -10,7 +10,7 @@ const DIMO_STATE = /^[A-Za-z0-9_-]{16,128}$/;
 
 /**
  * Why the app's `jkt` or `dimoState` can't be sent, or undefined when both
- * are absent or well formed. Checked before the popup opens or the page
+ * are absent or well formed (`jkt` needs `dimoState`). Checked before the popup opens or the page
  * leaves, so a bad value reaches `onError` instead of the login's error
  * screen, or a return the SDK would refuse.
  */
@@ -21,6 +21,13 @@ export const appSignInParamsError = ({
   if (jkt !== undefined && !JKT.test(jkt)) {
     return new Error(
       'jkt must be the RFC 7638 thumbprint of your DPoP key: 43 base64url characters'
+    );
+  }
+  // The code comes back with dimoState, the attempt id the backend finds the
+  // key by; without it the code can't be redeemed.
+  if (jkt !== undefined && dimoState === undefined) {
+    return new Error(
+      'jkt needs a dimoState: the id your backend keeps the DPoP key under'
     );
   }
   if (dimoState !== undefined && !DIMO_STATE.test(dimoState)) {

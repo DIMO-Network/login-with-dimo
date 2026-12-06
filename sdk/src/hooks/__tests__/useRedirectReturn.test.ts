@@ -242,12 +242,34 @@ describe('consumeRedirectReturn', () => {
       });
     });
 
-    it('ignores a sign-in code whose dimoState does not match', () => {
-      landOn('?signInCode=forged&dimoState=forged', '');
+    // A code from an attempt this tab didn't start (one an attacker started
+    // through the app's backend, say) is still a live credential for 5
+    // minutes: it is ignored, but not left in the address bar or history.
+    it('ignores a sign-in code whose dimoState does not match, and removes it', () => {
+      landOn('?signInCode=other&dimoState=forged&keep=1', '');
       mount();
       expect(result.appSignIn).toBeUndefined();
-      expect(window.location.search).toBe('?signInCode=forged&dimoState=forged');
+      expect(sessionStorage.getItem('dimo_redirect_state')).toBe(state);
+      expect(window.location.search).toBe('?dimoState=forged&keep=1');
       expect(console.warn).toHaveBeenCalledTimes(1);
+    });
+
+    it('removes an unmatched sign-in code from the fragment too, and only it', () => {
+      landOn(
+        `?${share}`,
+        `#section=2&signInCode=other&dimoState=forged`
+      );
+      mount();
+      expect(result.appSignIn).toBeUndefined();
+      expect(window.location.hash).toBe('#section=2&dimoState=forged');
+      expect(window.location.search).toBe(`?${share}`);
+      expect(console.warn).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves an unmatched v1 return as it was', () => {
+      landOn('', `#token=${TOKEN}&dimoState=forged`);
+      mount();
+      expect(window.location.hash).toBe(`#token=${TOKEN}&dimoState=forged`);
     });
 
     it("accepts the app's own dimoState", () => {
