@@ -251,6 +251,59 @@ describe('app DID sign-in through the buttons', () => {
     expect(url.searchParams.get('entryState')).toBe(EntryState.EMAIL_INPUT);
     expect(url.searchParams.get('jkt')).toBe(JKT);
     expect(url.searchParams.get('dimoState')).toBe(STATE);
+    // The app set no redirectResponseMode, so the code comes in the fragment.
+    expect(url.searchParams.get('responseMode')).toBe('fragment');
+  });
+
+  it("redirect login: the app's own redirectResponseMode wins", () => {
+    initializeDimoSDK({
+      clientId: APP,
+      redirectUri: 'https://app.example/cb',
+      options: { redirectResponseMode: 'query' },
+    });
+    render(
+      <DimoAuthProvider>
+        <LoginWithDimo
+          mode={DimoSDKModes.REDIRECT}
+          jkt={JKT}
+          dimoState={STATE}
+          onSuccess={vi.fn()}
+          onError={vi.fn()}
+        />
+      </DimoAuthProvider>
+    );
+    const assign = vi.fn();
+    vi.stubGlobal('location', {
+      set href(value: string) {
+        assign(value);
+      },
+    });
+    click();
+    const url = new URL(assign.mock.calls[0][0]);
+    expect(url.searchParams.getAll('responseMode')).toEqual(['query']);
+  });
+
+  it('redirect v1 login: the same parameters as before, no responseMode', () => {
+    initializeDimoSDK({ clientId: '0xclient', redirectUri: 'https://app.example/cb' });
+    render(
+      <DimoAuthProvider>
+        <LoginWithDimo mode={DimoSDKModes.REDIRECT} onSuccess={vi.fn()} onError={vi.fn()} />
+      </DimoAuthProvider>
+    );
+    const assign = vi.fn();
+    vi.stubGlobal('location', {
+      set href(value: string) {
+        assign(value);
+      },
+    });
+    click();
+    const url = new URL(assign.mock.calls[0][0]);
+    expect([...url.searchParams.keys()]).toEqual([
+      'clientId',
+      'entryState',
+      'redirectUri',
+      'dimoState',
+    ]);
   });
 
   it('redirect return: the provider hands the code to onAppSignIn, once', () => {

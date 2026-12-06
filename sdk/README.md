@@ -42,7 +42,7 @@ In addition to setting the dev credentials/environments, you can also set global
 | `emailRequest`     | Whether to ask for the user's email: `'none'`, `'optional'` or `'required'`.                                      | `'optional'` |
 | `forceEmail`       | Deprecated: same as `emailRequest: 'required'`. Still honoured.                                                   | `false`      |
 | `language`         | Language of the login screens: `'en'`, `'es'`, `'ja'`, `'zh-Hans'` or `'zh-Hant'` (`'ja-JP'`, `'zh-TW'` and similar also work). | browser      |
-| `redirectResponseMode` | Redirect mode only: where the login returns the session, `'query'` or `'fragment'`. See [redirect mode](#the-separate-dimo-modes). | `'query'`    |
+| `redirectResponseMode` | Redirect mode only: where the login returns the session, `'query'` or `'fragment'`. See [redirect mode](#the-separate-dimo-modes). | `'query'` (`'fragment'` for a button with `jkt`) |
 | `tosUrl`           | Your Terms of Service, linked from the login screens instead of DIMO's.                                          | DIMO's       |
 | `privacyPolicyUrl` | Your Privacy Policy, linked from the login screens instead of DIMO's.                                            | DIMO's       |
 
@@ -329,7 +329,7 @@ Popup mode: `onSuccess` receives `signInCode` and `dimoState`.
 )}
 ```
 
-Redirect mode: the page reloads, so `DimoAuthProvider`'s `onAppSignIn` receives them, once. Render the provider on the page at `redirectUri`. The login answers an app DID in the URL fragment by default, which browsers don't send to your server or in `Referer` headers. The SDK accepts the answer only when its `dimoState` is the one this tab sent, and then removes `signInCode` and `dimoState` from the address bar; it removes a `signInCode` whose `dimoState` doesn't match as well, without using it.
+Redirect mode: the page reloads, so `DimoAuthProvider`'s `onAppSignIn` receives them, once. Render the provider on the page at `redirectUri`. The code comes back in the URL fragment, which browsers don't send to your server or in `Referer` headers: with `jkt` the SDK asks for the fragment unless you set `redirectResponseMode` yourself, and the login answers app DIDs there by default. The SDK accepts the answer only when its `dimoState` is the one this tab sent, and then removes `signInCode` and `dimoState` from the address bar; it removes a `signInCode` whose `dimoState` doesn't match as well, without using it.
 
 ```tsx
 <DimoAuthProvider onAppSignIn={redeem}>

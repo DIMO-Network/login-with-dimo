@@ -148,14 +148,22 @@ export const redirectAuth = (payload: AuthPayload, data: DimoActionPayload) => {
     AuthParam.Vehicles,
   ]);
 
-  // Opt-in only: a login that doesn't know the parameter answers in the query.
-  if (payload.responseMode === 'fragment') {
+  // v1: fragment is opt-in, and `query` is never sent (a login that doesn't
+  // know the parameter answers in the query). An app DID's sign-in code is a
+  // credential, so with jkt the fragment is the default; an explicit choice
+  // is sent as it is, `query` included, so it beats the login's own
+  // fragment default for app DIDs.
+  const responseMode =
+    payload.responseMode ?? (payload.jkt ? 'fragment' : undefined);
+  if (responseMode === 'fragment') {
     if (payload.redirectUri?.includes('#')) {
       console.warn(
-        "redirectResponseMode 'fragment' can't be used with a redirect URI that contains '#'; the login will answer in the query."
+        "responseMode 'fragment' can't be used with a redirect URI that contains '#'; the login will answer in the query."
       );
     }
     params.append(AuthParam.ResponseMode, 'fragment');
+  } else if (responseMode === 'query' && payload.jkt) {
+    params.append(AuthParam.ResponseMode, 'query');
   }
 
   params.append('dimoState', dimoState);

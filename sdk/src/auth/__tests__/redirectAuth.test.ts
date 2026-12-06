@@ -98,6 +98,34 @@ describe('redirectAuth', () => {
 
   describe('app DID sign-in', () => {
     const DID_BASE: AuthPayload = { ...BASE, clientId: 'did:dimo:app' };
+    const responseModeOf = (payload: AuthPayload) => {
+      const assign = stubLocation();
+      redirectAuth(payload, { eventType: EventTypes.SHARE_VEHICLES_DATA });
+      return new URL(assign.mock.calls[0][0]).searchParams.getAll('responseMode');
+    };
+
+    // The code is a credential: kept out of the app server's logs and
+    // Referer headers unless the app chose otherwise.
+    it('asks for the fragment by default when jkt is set', () => {
+      expect(responseModeOf({ ...DID_BASE, jkt: JKT, dimoState: STATE })).toEqual(['fragment']);
+    });
+
+    it("sends an explicit 'query', which beats the login's fragment default", () => {
+      expect(
+        responseModeOf({ ...DID_BASE, jkt: JKT, dimoState: STATE, responseMode: 'query' })
+      ).toEqual(['query']);
+    });
+
+    it("keeps an explicit 'fragment'", () => {
+      expect(
+        responseModeOf({ ...DID_BASE, jkt: JKT, dimoState: STATE, responseMode: 'fragment' })
+      ).toEqual(['fragment']);
+    });
+
+    it('sends no responseMode for a request without jkt', () => {
+      expect(responseModeOf({ ...DID_BASE, dimoState: STATE })).toEqual([]);
+      expect(responseModeOf({ ...DID_BASE, responseMode: 'query' })).toEqual([]);
+    });
 
     it("puts jkt and the app's dimoState in the redirect query", () => {
       const assign = stubLocation();
