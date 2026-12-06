@@ -21,6 +21,7 @@ export enum AuthParam {
   EmailRequest = 'emailRequest',
   ExpirationDate = 'expirationDate',
   ForceEmail = 'forceEmail',
+  Jkt = 'jkt',
   Language = 'language',
   LoginHint = 'loginHint',
   MessageData = 'messageData',

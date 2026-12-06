@@ -42,7 +42,7 @@ In addition to setting the dev credentials/environments, you can also set global
 | `emailRequest`     | Whether to ask for the user's email: `'none'`, `'optional'` or `'required'`.                                      | `'optional'` |
 | `forceEmail`       | Deprecated: same as `emailRequest: 'required'`. Still honoured.                                                   | `false`      |
 | `language`         | Language of the login screens: `'en'`, `'es'`, `'ja'`, `'zh-Hans'` or `'zh-Hant'` (`'ja-JP'`, `'zh-TW'` and similar also work). | browser      |
-| `redirectResponseMode` | Redirect mode only: where the login returns the session, `'query'` or `'fragment'`. See [redirect mode](#the-separate-dimo-modes). | `'query'`    |
+| `redirectResponseMode` | Redirect mode only: where the login returns the session, `'query'` or `'fragment'`. See [redirect mode](#the-separate-dimo-modes). | `'query'` (`'fragment'` for a button with `jkt`) |
 | `tosUrl`           | Your Terms of Service, linked from the login screens instead of DIMO's.                                          | DIMO's       |
 | `privacyPolicyUrl` | Your Privacy Policy, linked from the login screens instead of DIMO's.                                            | DIMO's       |
 
@@ -87,6 +87,8 @@ const { isAuthenticated, getValidJWT, getEmail, email, walletAddress } = useDimo
 
 Based on this authenticated state, you can render the necessary Dimo components
 
+An app DID in redirect mode also passes `onAppSignIn` to the provider: see [Sign in with an app DID](#sign-in-with-an-app-did).
+
 #### Logging out
 
 `useDimoAuthState()` also returns `logout()`. It ends your app's session without opening a popup: it clears the stored token, wallet address and email, and sets `isAuthenticated` to `false`. Every login or share button (not `LogoutWithDimo`) then asks DIMO login for the account chooser (`prompt: 'select_account'`) until a login completes, so the user can switch accounts instead of being signed straight back in. A closed popup or abandoned redirect doesn't end this. Set `prompt` on a button to choose this yourself.
@@ -117,16 +119,16 @@ In popup mode, every button calls `onError` with `User closed the login window` 
 - `useDimoAuthState()` also returns `logout`. Code that reads the hook is unaffected; a test mock typed as the hook's return value needs a `logout` as well.
 - After a redirect back without a usable token, the SDK now removes `token`, `walletAddress`, `email`, `logout` and `dimoState` from the address bar, as it always did after a successful one.
 
-**Redirect mode returns only to the page that started it.** Each redirect carries a one-time `dimoState`, and the login sends it back. The SDK accepts the returned `token`, `walletAddress`, `email` or `logout` only when `dimoState` matches what this browser tab sent. Anyone can link to your redirect URI with values of their choosing, so a link without the right `dimoState` changes nothing. That includes a console `?configurationId=` link: read its query yourself if you use one. So:
+**Redirect mode returns only to the page that started it.** Each redirect carries a one-time `dimoState`, and the login sends it back. The SDK accepts the returned `token`, `walletAddress`, `email`, `logout` or `signInCode` only when `dimoState` matches what this browser tab sent. Anyone can link to your redirect URI with values of their choosing, so a link without the right `dimoState` changes nothing. That includes a console `?configurationId=` link: read its query yourself if you use one. So:
 
 - Put your redirect URI on the same origin as the button, and open it in the same tab (the default).
 - The SDK removes those values from the address bar once it has read them. Other values (`error`, `transactionHash`, `signature`, …) stay for you to read.
 - This needs a Login with DIMO build that returns `dimoState`; release the login before this SDK version.
 
-**Keeping the token out of your server's logs (optional).** By default the login puts the session in your redirect URI's query, so the token reaches your server, CDN and any logs in front of them. Set `redirectResponseMode: 'fragment'` in `options` and the login puts `token`, `walletAddress`, `email`, `logout` and `dimoState` in the URL fragment (`#…`) instead, which browsers don't send to servers or in `Referer` headers. Everything you read yourself (`error`, `transactionHash`, `signature`, …) stays in the query.
+**Keeping the token out of your server's logs (optional).** By default the login puts the session in your redirect URI's query, so the token reaches your server, CDN and any logs in front of them. Set `redirectResponseMode: 'fragment'` in `options` and the login puts `token`, `walletAddress`, `email`, `logout`, `signInCode` and `dimoState` in the URL fragment (`#…`) instead, which browsers don't send to servers or in `Referer` headers. Everything you read yourself (`error`, `transactionHash`, `signature`, …) stays in the query.
 
 - The SDK always reads both places. It uses the fragment only when it carries the matching `dimoState`, and prefers it when both do. A fragment that doesn't match is ignored.
-- `token`, `walletAddress`, `email`, `logout` and `dimoState` are reserved names in your redirect URI's query and fragment: the SDK removes them after a return, so don't use them for your own parameters.
+- `token`, `walletAddress`, `email`, `logout`, `signInCode` and `dimoState` are reserved names in your redirect URI's query and fragment: the SDK removes them after a return, so don't use them for your own parameters.
 - If your app uses a hash router, the fragment is never touched unless it contains a `dimoState=` parameter of the login's own. Fragment mode can't be used with a redirect URI that already contains a `#`; the login then answers in the query.
 - Fragment mode doesn't hide the token from scripts running on your page, and the fragment stays in browser history until the SDK has read and removed it.
 - A Login with DIMO build that doesn't know the option answers in the query, so the SDK works either way. If your server reads `?token=` itself, switch to the fragment only knowingly.
@@ -254,6 +256,121 @@ initializeDimoSDK({
 )}
 ```
 
+## Sign in with an app DID
+
+An app can be its own `did:dimo` DID instead of a developer license. Login with DIMO then checks `redirectUri` against the redirect URIs the DID publishes and, after the person signs in, returns a one-time sign-in code. Your backend redeems it for a token whose `sub` is the person's DID and whose `aud` is your app's DID, bound to a DPoP key only your backend holds. The SDK stores nothing for this sign-in and `isAuthenticated` stays `false`: the session is your backend's. A `0x…` client ID works as before.
+
+This needs a Login with DIMO build that supports app DIDs, and `@dimo-network/transactions` 0.9.0 or later on your backend.
+
+**1. Publish the app's profile**, once, with the DIMO CLI:
+
+```
+dimocli app create --name "Fleet Example" --redirect https://fleet.example/cb --redirect http://localhost:8787/cb
+```
+
+or build the operation with `buildAppGenesis` from `@dimo-network/transactions/accounts/core` (see "App DIDs and sign-in codes" in its docs). `dimocli app set <did>` changes the name or the URIs later. Initialize the SDK with the DID and one of the URIs exactly as published:
+
+```ts
+initializeDimoSDK({ clientId: 'did:dimo:…', redirectUri: 'https://fleet.example/cb' });
+```
+
+**2. Backend: a new DPoP key for each sign-in attempt**, kept under an id for the attempt, which travels as `dimoState`:
+
+```ts
+import { randomBytes } from 'node:crypto';
+import {
+  generateDpopKey,
+  jwkThumbprint,
+  redeemSignInCode,
+  type DpopKey,
+} from '@dimo-network/transactions/accounts/auth';
+
+const attempts = new Map<string, DpopKey>(); // dimoState → key
+const ATTEMPT_TTL_MS = 10 * 60 * 1000; // time to sign in, then the code's 5 minutes
+
+app.post('/dimo/attempt', async (req, res) => {
+  const dpopKey = await generateDpopKey();
+  const dimoState = randomBytes(16).toString('base64url');
+  attempts.set(dimoState, dpopKey);
+  setTimeout(() => attempts.delete(dimoState), ATTEMPT_TTL_MS);
+  res.json({ dimoState, jkt: await jwkThumbprint(await dpopKey.jwk()) });
+});
+```
+
+A code lives 5 minutes from when the person finishes signing in, so the key has to outlive the sign-in too; once it's gone, the attempt's code can't be redeemed. The private key can't be exported, so the server that made it has to redeem the code.
+
+**3. Frontend: pass `jkt` and `dimoState`** to the button (a `jkt` without a `dimoState` goes to `onError`), and send what comes back to your backend. Fetch a new attempt for each sign-in, and again if the page has been open longer than the attempt lasts.
+
+```tsx
+const [attempt, setAttempt] = useState<{ dimoState: string; jkt: string }>();
+const newAttempt = () =>
+  fetch('/dimo/attempt', { method: 'POST' }).then((r) => r.json()).then(setAttempt);
+useEffect(() => { newAttempt(); }, []);
+
+const redeem = ({ signInCode, dimoState }: { signInCode?: string; dimoState?: string }) =>
+  fetch('/dimo/redeem', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ signInCode, dimoState }),
+  });
+```
+
+Popup mode: `onSuccess` receives `signInCode` and `dimoState`.
+
+```tsx
+{attempt && (
+  <LoginWithDimo
+    mode="popup"
+    jkt={attempt.jkt}
+    dimoState={attempt.dimoState}
+    onSuccess={(authData) => redeem(authData).finally(newAttempt)}
+    onError={newAttempt}
+  />
+)}
+```
+
+Redirect mode: the page reloads, so `DimoAuthProvider`'s `onAppSignIn` receives them, once. Render the provider on the page at `redirectUri`. The code comes back in the URL fragment, which browsers don't send to your server or in `Referer` headers: with `jkt` the SDK asks for the fragment unless you set `redirectResponseMode` yourself, and the login answers app DIDs there by default. The SDK accepts the answer only when its `dimoState` is the one this tab sent, and then removes `signInCode` and `dimoState` from the address bar; it removes a `signInCode` whose `dimoState` doesn't match as well, without using it.
+
+```tsx
+<DimoAuthProvider onAppSignIn={redeem}>
+  {attempt && (
+    <LoginWithDimo
+      mode="redirect"
+      jkt={attempt.jkt}
+      dimoState={attempt.dimoState}
+      onSuccess={() => {}}
+      onError={console.error}
+    />
+  )}
+</DimoAuthProvider>
+```
+
+A share (`ShareVehiclesWithDimo`, or `LoginWithDimo` with permissions) may also send `jkt`; the code then comes with `sharedVehicles` (car DIDs) and `grants` (one grant URI for each). Without `jkt` a share returns no code: popup `onSuccess` gets `sharedVehicles` and `grants`, and in redirect mode they are in your redirect URI's query, as v1's `sharedVehicles` are.
+
+**4. Backend: redeem the code** with the attempt's key. A code works once, within 5 minutes, and only with that key.
+
+```ts
+app.post('/dimo/redeem', async (req, res) => {
+  const { signInCode, dimoState } = req.body;
+  const dpopKey = attempts.get(dimoState);
+  attempts.delete(dimoState);
+  if (!dpopKey) return res.sendStatus(400);
+  const { did, token, expiresAt, scope } = await redeemSignInCode({
+    dauthUrl: '<dauth base URL>',
+    code: signInCode,
+    dpopKey,
+    app: 'did:dimo:…', // your app's DID
+  });
+  // `did` is the person: start your session for it. `token` (scope `read`) is
+  // bound to dpopKey; send it with DPoP proofs from that key (createDpopProof).
+  res.sendStatus(204);
+});
+```
+
+`redeemSignInCode` checks that the token is for your app, bound to your key and about a `did:dimo` DID, and throws when dauth refuses the code (used, expired, or another key's).
+
+Binding the code to `jkt` works like PKCE, not like client authentication: no other key can redeem the code, but anyone can start an attempt through your backend, and a code that leaks from such an attempt can be redeemed through it within its 5 minutes. Keep codes out of logs.
+
 ## Component Descriptions and Parameters
 
 ### LoginWithDimo
@@ -279,6 +396,8 @@ The `LoginWithDimo` component allows users to authenticate with DIMO.
 | `emailRequest`         | Whether to ask for the user's email          | the `emailRequest` option | `'none' \| 'optional' \| 'required'` | No |
 | `prompt`               | `'select_account'` shows the account chooser; `'login'` requires a fresh sign-in | none (the chooser after `logout()`, until a login completes) | `'select_account' \| 'login'` | No |
 | `loginHint`            | Pre-fills the email on the sign-in step. In redirect mode it travels in the login URL. | `undefined` | `string` | No |
+| `jkt`                  | App DIDs: the thumbprint of the DPoP key your backend made for this attempt. See [Sign in with an app DID](#sign-in-with-an-app-did). | `undefined` | `string` | For an app DID |
+| `dimoState`            | App DIDs: your id for this attempt (16 to 128 of `A-Z a-z 0-9 _ -`), returned with the code. | redirect mode makes one | `string` | With `jkt` |
 
 ### ShareVehiclesWithDimo
 
@@ -304,18 +423,23 @@ The `ShareVehiclesWithDimo` component allows users to share their vehicles data 
 | `emailRequest`       | Whether to ask for the user's email                                         | the `emailRequest` option               | `'none' \| 'optional' \| 'required'` | No        |
 | `prompt`             | `'select_account'` shows the account chooser; `'login'` requires a fresh sign-in | none (the chooser after `logout()`, until a login completes) | `'select_account' \| 'login'` | No |
 | `loginHint`          | Pre-fills the email on the sign-in step. In redirect mode it travels in the login URL. | `undefined` | `string` | No |
+| `jkt`                | App DIDs: the thumbprint of your backend's DPoP key; with it, the share also signs the person in. See [Sign in with an app DID](#sign-in-with-an-app-did). | `undefined` | `string` | No |
+| `dimoState`          | App DIDs: your id for this attempt, returned with the answer.               | redirect mode makes one                 | `string`                       | With `jkt` |
 
 `onSuccess` receives:
 
 | Field              | When                                                                                         |
 |--------------------|----------------------------------------------------------------------------------------------|
-| `token`            | Always.                                                                                      |
+| `token`            | Always, except for an app DID.                                                               |
+| `signInCode`       | App DIDs, when the button sent `jkt`. Your backend redeems it.                               |
+| `dimoState`        | App DIDs: the `dimoState` the button sent.                                                   |
+| `grants`           | App DIDs: the grant URIs, one for each of `sharedVehicles` (car DIDs).                       |
 | `email`            | Only when the user shares their email with your app.                                        |
 | `sharedVehicles`   | Token IDs of the vehicles the user shared or updated.                                       |
 | `extendedVehicles` | Token IDs of vehicles whose sharing the user extended by a year (from the vehicle's Manage screen). |
 | `revokedVehicles`  | Token IDs of vehicles the user stopped sharing with your app (from the vehicle's Manage screen). |
 
-In redirect mode the same fields arrive as query parameters on your redirect URI. Repeated values are joined with commas. The SDK stores the session from a return it started (see redirect mode above) and removes `token`, `walletAddress`, `email`, `logout` and `dimoState` from the address bar, from the query and from the fragment alike (other query parameters and other fragment content stay). With `redirectResponseMode: 'fragment'` those session fields arrive in the fragment instead; the other fields stay in the query.
+In redirect mode the same fields arrive as query parameters on your redirect URI. Repeated values are joined with commas. The SDK stores the session from a return it started (see redirect mode above) and removes `token`, `walletAddress`, `email`, `logout`, `signInCode` and `dimoState` from the address bar, from the query and from the fragment alike (other query parameters and other fragment content stay). With `redirectResponseMode: 'fragment'` those session fields arrive in the fragment instead; the other fields stay in the query.
 
 ### Available Permissions
 

@@ -8,6 +8,7 @@ import {
   markLoggedOut,
 } from '@storage/storageManager';
 import { isTokenExpired } from '@token/tokenManager';
+import type { AppSignInData } from '@dimo-types/index';
 
 type DimoAuthContextType = {
   isAuthenticated: boolean;
@@ -38,11 +39,19 @@ const DimoAuthUpdaterContext = createContext<
 
 export const DimoAuthProvider = ({
   children,
+  onAppSignIn,
 }: {
   children: React.ReactNode;
+  /**
+   * Redirect mode, app DIDs: called once when the page loads with the
+   * login's answer to a request this tab sent with `jkt`. Send `signInCode`
+   * and `dimoState` to your backend to redeem. In popup mode the button's
+   * `onSuccess` receives the same fields.
+   */
+  onAppSignIn?: (data: AppSignInData) => void;
 }) => {
   const [isAuthenticated, setAuthenticated] = useState(false);
-  const { isTokenStored, hasLogoutParam } = useRedirectReturn();
+  const { isTokenStored, hasLogoutParam } = useRedirectReturn(onAppSignIn);
   const { email, walletAddress } = useLocalStorageData();
 
   // Reads storage only, not render state: onSuccess runs in the same tick the

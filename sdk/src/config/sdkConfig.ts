@@ -19,7 +19,8 @@ export interface DimoSDKOptions {
   /**
    * Redirect mode: where the login puts the session it returns. `query`
    * (default) or `fragment`, which keeps the token out of server logs and
-   * Referer headers. Fragment mode needs a redirect URI without a `#`.
+   * Referer headers. A button with `jkt` (an app DID's sign-in) defaults to
+   * `fragment`. Fragment mode needs a redirect URI without a `#`.
    */
   redirectResponseMode?: RedirectResponseMode;
 }

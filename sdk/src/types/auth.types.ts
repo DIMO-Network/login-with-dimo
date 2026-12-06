@@ -34,6 +34,13 @@ export interface BaseAuthParams {
   responseMode?: RedirectResponseMode;
   /** Pre-fills the email on the login's sign-in step. */
   loginHint?: string;
+  /**
+   * An app DID's DPoP key thumbprint. Who is asking, like `clientId`: it goes
+   * with AUTH_INIT or in the login URL, never in the action payload.
+   */
+  jkt?: string;
+  /** The app's id for this attempt, returned with its answer. */
+  dimoState?: string;
 }
 
 export interface AuthPayload extends BaseAuthParams, EventHandlers {}
