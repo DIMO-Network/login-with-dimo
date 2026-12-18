@@ -25,6 +25,8 @@ export type { BrandOverride } from './types/ui.types';
 // Export enums
 export { EntryState, DimoSDKModes, Permissions, DocumentAccess } from '@enums/index';
 export type {
+  AppSignInData,
+  AppSignInParams,
   AuthData,
   CloudEventAgreement,
   DimoLanguage,

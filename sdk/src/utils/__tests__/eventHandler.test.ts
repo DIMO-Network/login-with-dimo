@@ -1,11 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { handleMessageForPopup } from '../eventHandler';
-import { isLoggedOut, markLoggedOut } from '@storage/storageManager';
-import { MessageEventType } from '@enums/index';
+import {
+  clearSessionData,
+  getJWTFromCookies,
+  isLoggedOut,
+  markLoggedOut,
+} from '@storage/storageManager';
+import { EventTypes, MessageEventType } from '@enums/index';
 import type { AuthPayload, DimoActionPayload } from '@dimo-types/index';
 
 const LOGIN_ORIGIN = 'https://login.dimo.org';
 const JWT = 'x.eyJleHAiOjk5OTk5OTk5OTl9.y';
+const JKT = 'NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs';
+const STATE = 'attempt_0123456789abcdef';
+const CAR = 'did:dimo:car1';
+const GRANT = 'at://did:dimo:person/grant/1';
 
 describe('popup lifecycle', () => {
   const onSuccess = vi.fn();
@@ -48,6 +57,7 @@ describe('popup lifecycle', () => {
     onError.mockReset();
     setAuthenticated.mockReset();
     localStorage.clear();
+    clearSessionData();
   });
 
   afterEach(() => {
@@ -142,5 +152,121 @@ describe('popup lifecycle', () => {
     expect(onError).toHaveBeenCalledTimes(1);
     answer({ eventType: MessageEventType.AUTH_RESPONSE, token: JWT, mode: 'popup' });
     expect(onSuccess).not.toHaveBeenCalled();
+  });
+
+  describe('app DID sign-in', () => {
+    const SHARE: DimoActionPayload = {
+      eventType: EventTypes.SHARE_VEHICLES_DATA,
+      permissions: '11',
+    };
+    const DID = { clientId: 'did:dimo:app' };
+    const sent = () => popup.postMessage.mock.calls.map(([message]) => message);
+
+    it('sends jkt and dimoState with AUTH_INIT', () => {
+      start({ ...DID, jkt: JKT, dimoState: STATE });
+      answer({ eventType: MessageEventType.READY, mode: 'popup' });
+      expect(popup.postMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          eventType: MessageEventType.AUTH_INIT,
+          clientId: 'did:dimo:app',
+          jkt: JKT,
+          dimoState: STATE,
+        }),
+        LOGIN_ORIGIN
+      );
+    });
+
+    // The login takes jkt from AUTH_INIT only: who is asking can't be changed
+    // by the action message that follows.
+    it('never sends jkt with SHARE_VEHICLES_DATA', () => {
+      start({ ...DID, jkt: JKT, dimoState: STATE }, SHARE);
+      answer({ eventType: MessageEventType.READY, mode: 'popup' });
+      answer({ eventType: EventTypes.SHARE_VEHICLES_DATA, mode: 'popup' });
+      const [init, action] = sent();
+      expect(init.eventType).toBe(MessageEventType.AUTH_INIT);
+      expect(action).toEqual(SHARE);
+      expect(action).not.toHaveProperty('jkt');
+    });
+
+    it('sends neither for a v1 request', () => {
+      start({}, SHARE);
+      answer({ eventType: MessageEventType.READY, mode: 'popup' });
+      answer({ eventType: EventTypes.SHARE_VEHICLES_DATA, mode: 'popup' });
+      const [init, action] = sent();
+      expect(init).not.toHaveProperty('jkt');
+      expect(init).not.toHaveProperty('dimoState');
+      expect(action).toEqual(SHARE);
+    });
+
+    it('hands signInCode and dimoState to onSuccess and stores nothing', () => {
+      markLoggedOut();
+      start({ ...DID, jkt: JKT, dimoState: STATE });
+      answer({
+        eventType: MessageEventType.AUTH_RESPONSE,
+        signInCode: 'the-code',
+        dimoState: STATE,
+        mode: 'popup',
+      });
+      expect(onSuccess).toHaveBeenCalledTimes(1);
+      expect(onSuccess).toHaveBeenCalledWith({ signInCode: 'the-code', dimoState: STATE });
+      expect(setAuthenticated).not.toHaveBeenCalled();
+      expect(getJWTFromCookies()).toBeNull();
+      expect(localStorage.getItem('dimo_wallet_address')).toBeNull();
+      // A completed sign-in ends the account chooser that logout() asked for.
+      expect(isLoggedOut()).toBe(false);
+    });
+
+    it("hands over a share's cars and grants with the code", () => {
+      start({ ...DID, jkt: JKT, dimoState: STATE }, SHARE);
+      answer({
+        eventType: MessageEventType.AUTH_RESPONSE,
+        sharedVehicles: [CAR],
+        grants: [GRANT],
+        signInCode: 'the-code',
+        dimoState: STATE,
+        mode: 'popup',
+      });
+      expect(onSuccess).toHaveBeenCalledWith({
+        signInCode: 'the-code',
+        dimoState: STATE,
+        sharedVehicles: [CAR],
+        grants: [GRANT],
+      });
+    });
+
+    it('hands over a share made without jkt, which has no code', () => {
+      start({ ...DID, dimoState: STATE }, SHARE);
+      answer({
+        eventType: MessageEventType.AUTH_RESPONSE,
+        sharedVehicles: [CAR],
+        grants: [GRANT],
+        mode: 'popup',
+      });
+      expect(onSuccess).toHaveBeenCalledWith({
+        dimoState: STATE,
+        sharedVehicles: [CAR],
+        grants: [GRANT],
+      });
+      expect(setAuthenticated).not.toHaveBeenCalled();
+    });
+
+    it('falls back to the dimoState it sent when the answer has none', () => {
+      start({ ...DID, jkt: JKT, dimoState: STATE });
+      answer({ eventType: MessageEventType.AUTH_RESPONSE, signInCode: 'the-code', mode: 'popup' });
+      expect(onSuccess).toHaveBeenCalledWith({ signInCode: 'the-code', dimoState: STATE });
+    });
+
+    it('answers a v1 login as before: the token, and none of the new keys', () => {
+      start();
+      answer({
+        eventType: MessageEventType.AUTH_RESPONSE,
+        token: JWT,
+        walletAddress: '0xabc',
+        mode: 'popup',
+      });
+      expect(onSuccess.mock.calls[0][0]).toStrictEqual({ token: JWT, sharedVehicles: undefined });
+      expect(setAuthenticated).toHaveBeenCalledWith(true);
+      expect(getJWTFromCookies()).toBe(JWT);
+    });
   });
 });

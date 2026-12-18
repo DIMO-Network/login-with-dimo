@@ -7,6 +7,7 @@ import { EntryState, DimoSDKModes } from '@enums/index';
 import '../styles/BaseDimoButton.css';
 import { useDimoAuthState, useDimoAuthUpdater } from '@auth/context/DimoAuthContext';
 import {
+  AppSignInParams,
   BaseButtonProps,
   LoginButtonProps,
   AuthPayload,
@@ -48,7 +49,7 @@ const brandButtonStyle = (color: string | null | undefined): CSSProperties => {
   };
 };
 
-interface BaseDimoButtonOptions extends BaseButtonProps {
+interface BaseDimoButtonOptions extends BaseButtonProps, AppSignInParams {
   buttonLabel: (authenticated: boolean) => string;
   entryState: EntryState;
   disableIfAuthenticated?: boolean;
@@ -72,6 +73,8 @@ export const BaseDimoButton: FC<BaseDimoButtonProps> = ({
   emailRequest,
   prompt,
   loginHint,
+  jkt,
+  dimoState,
 }) => {
   const { clientId, redirectUri, apiKey, environment, options } =
     getDimoConfig();
@@ -111,6 +114,8 @@ export const BaseDimoButton: FC<BaseDimoButtonProps> = ({
     language: language ?? options?.language,
     loginHint: cleanLoginHint(loginHint),
     responseMode: options?.redirectResponseMode,
+    jkt,
+    dimoState,
   };
 
   const handleButtonClick = () => {

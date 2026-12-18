@@ -153,12 +153,19 @@ export const clearLoggedOut = (): void => {
 // `dimoState`. Only a return carrying it is this tab's own (useRedirectReturn).
 const REDIRECT_STATE_KEY = 'dimo_redirect_state';
 
-/** A fresh nonce for the redirect about to start, or undefined without storage. */
-export const startRedirectState = (): string | undefined => {
+/**
+ * The nonce for the redirect about to start: the app's own `dimoState` (an app
+ * DID's attempt id, made unguessable by its backend), else a fresh one.
+ * Undefined without storage.
+ */
+export const startRedirectState = (appState?: string): string | undefined => {
   try {
-    const bytes = new Uint8Array(16);
-    window.crypto.getRandomValues(bytes);
-    const state = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+    let state = appState;
+    if (!state) {
+      const bytes = new Uint8Array(16);
+      window.crypto.getRandomValues(bytes);
+      state = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+    }
     sessionStorage.setItem(REDIRECT_STATE_KEY, state);
     return state;
   } catch {

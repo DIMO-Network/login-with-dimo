@@ -2,6 +2,7 @@ import React from 'react';
 
 import { EntryState, EventTypes } from '@enums/index';
 import {
+  AppSignInParams,
   BaseButtonProps,
   ButtonLabels,
   DocumentShareParams,
@@ -15,7 +16,8 @@ import { BaseDimoButton } from './BaseDimoButton';
 type ShareVehiclesWithDimoProps = BaseButtonProps &
   LoginButtonProps &
   DocumentShareParams &
-  ButtonLabels;
+  ButtonLabels &
+  AppSignInParams;
 
 const ShareVehiclesWithDimo: React.FC<ShareVehiclesWithDimoProps> = ({
   mode,
@@ -39,6 +41,8 @@ const ShareVehiclesWithDimo: React.FC<ShareVehiclesWithDimoProps> = ({
   loginHint,
   powertrainTypes,
   brandOverride,
+  jkt,
+  dimoState,
 }) => {
   const brand = useResolvedBrand(brandOverride);
 
@@ -82,6 +86,8 @@ const ShareVehiclesWithDimo: React.FC<ShareVehiclesWithDimoProps> = ({
       emailRequest={emailRequest}
       prompt={prompt}
       loginHint={loginHint}
+      jkt={jkt}
+      dimoState={dimoState}
     />
   );
 };
