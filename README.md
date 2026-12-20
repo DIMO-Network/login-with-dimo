@@ -75,8 +75,9 @@ Create `example-dimo-auth/.env` with the following keys:
 REACT_APP_DIMO_CLIENT_ID=your-client-id
 REACT_APP_DIMO_REDIRECT_URI=the corresponding redirect uri for your client id
 REACT_APP_DIMO_ENV=development | production (development will open login.dev.dimo.org, production will open login.dimo.org)
-REACT_APP_DIMO_API_KEY=your-api-key (not directly used, so can put any value here)
 ```
+
+> Never put a developer license signer private key in frontend code or `REACT_APP_*` variables: they are bundled into the page.
 
 ### Localhost Support
 
@@ -191,11 +192,12 @@ initializeDimoSDK({
 
 function OnboardingPage() {
   const handleSuccess = async (result: ProvisionResult) => {
-    // Persist the credentials — warn the user to save the key; it cannot
-    // be retrieved again after this point
+    // Hand the credentials to your backend once and store the key there,
+    // encrypted. It cannot be retrieved again after this point. Never keep
+    // it in frontend code, local storage or a bundled env var.
     await myApi.saveTenantCredentials({
       clientId: result.clientId,
-      apiKey: result.privateKey, // raw hex, ready to use
+      signerPrivateKey: result.privateKey, // raw hex, server-side only
     });
 
     navigate('/dashboard');

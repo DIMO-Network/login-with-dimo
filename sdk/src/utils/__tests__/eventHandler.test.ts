@@ -111,6 +111,14 @@ describe('popup lifecycle', () => {
     );
   });
 
+  it('never sends apiKey with AUTH_INIT', () => {
+    start({ apiKey: 'secret' } as Partial<AuthPayload>);
+    answer({ eventType: MessageEventType.READY, mode: 'popup' });
+    const [message] = popup.postMessage.mock.calls[0];
+    expect(message.eventType).toBe(MessageEventType.AUTH_INIT);
+    expect(message).not.toHaveProperty('apiKey');
+  });
+
   it('clears the logged-out marker when a login stores a token', () => {
     markLoggedOut();
     start();

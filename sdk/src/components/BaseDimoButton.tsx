@@ -73,7 +73,7 @@ export const BaseDimoButton: FC<BaseDimoButtonProps> = ({
   prompt,
   loginHint,
 }) => {
-  const { clientId, redirectUri, apiKey, environment, options } =
+  const { clientId, redirectUri, environment, options } =
     getDimoConfig();
   const resolvedEmailRequest =
     emailRequest ??
@@ -101,7 +101,6 @@ export const BaseDimoButton: FC<BaseDimoButtonProps> = ({
     dimoLogin,
     clientId,
     redirectUri,
-    apiKey,
     brandName: brand?.name ?? undefined,
     // The button's choice, else the SDK option; `forceEmail` means required.
     emailRequest: resolvedEmailRequest,

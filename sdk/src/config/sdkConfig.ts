@@ -27,7 +27,6 @@ export interface DimoSDKOptions {
 let sdkConfig: {
   clientId: string;
   redirectUri: string;
-  apiKey?: string;
   environment?: Environment;
   options?: DimoSDKOptions;
 } = {
@@ -111,22 +110,37 @@ function loadBrand(clientId: string, environment: Environment): void {
   }).catch(() => { /* swallowed — already typed as null */ });
 }
 
+export interface InitializeDimoSDKParams {
+  clientId: string;
+  redirectUri: string;
+  environment?: Environment;
+  options?: DimoSDKOptions;
+  /**
+   * @deprecated Ignored and never sent anywhere. Remove it: a developer
+   * license signer key must never be put in browser code.
+   */
+  apiKey?: string;
+}
+
+let warnedApiKey = false;
+
 export const initializeDimoSDK = ({
   clientId,
   redirectUri,
-  apiKey = 'some_api_key',
   environment = Environment.PRODUCTION,
   options = {},
-}: {
-  clientId: string;
-  redirectUri: string;
-  apiKey?: string;
-  environment?: Environment;
-  options?: DimoSDKOptions;
-}) => {
+  ...rest
+}: InitializeDimoSDKParams) => {
+  if ('apiKey' in rest && !warnedApiKey) {
+    warnedApiKey = true;
+    console.warn(
+      '[login-with-dimo] `apiKey` is deprecated and ignored. Remove it from ' +
+        'initializeDimoSDK: never put a developer license signer key in browser code.'
+    );
+  }
   const sameLicense =
     sdkConfig.clientId === clientId && sdkConfig.environment === environment;
-  sdkConfig = { clientId, redirectUri, apiKey, environment, options };
+  sdkConfig = { clientId, redirectUri, environment, options };
   // Apps often call this during render; fetch the brand once per license.
   if (!sameLicense) loadBrand(clientId, environment);
 };

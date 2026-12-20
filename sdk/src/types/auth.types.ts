@@ -23,7 +23,6 @@ export interface BaseAuthParams {
   emailRequest?: EmailRequest;
   clientId?: string;
   redirectUri?: string;
-  apiKey?: string;
   altTitle?: boolean;
   brandName?: string;
   tosUrl?: string;

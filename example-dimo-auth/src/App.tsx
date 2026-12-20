@@ -100,7 +100,6 @@ function App() {
     environment: process.env.REACT_APP_DIMO_ENV! as
       | 'production'
       | 'development',
-    apiKey: process.env.REACT_APP_DIMO_API_KEY!,
     options: {
       forceEmail,
     },
