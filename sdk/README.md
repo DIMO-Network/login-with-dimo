@@ -30,10 +30,11 @@ import {
   initializeDimoSDK({
     clientId: "YOUR_CLIENT_ID",
     redirectUri: "YOUR_REDIRECT_URI",
-    apiKey: "YOUR_API_KEY",
     environment: "development" | "production",
   });
 ```
+
+> Never put a developer license signer private key in frontend code. The SDK needs only your client ID and redirect URI. The old `apiKey` option is deprecated and ignored.
 
 In addition to setting the dev credentials/environments, you can also set global options.
 

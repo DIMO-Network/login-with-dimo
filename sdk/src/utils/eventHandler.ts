@@ -163,7 +163,6 @@ export const createMessageHandler = (
     setAuthenticated,
     clientId,
     redirectUri,
-    apiKey,
     entryState,
     forceEmail,
     emailRequest,
@@ -202,7 +201,6 @@ export const createMessageHandler = (
       const initialMessage = {
         clientId,
         redirectUri,
-        apiKey,
         entryState,
         forceEmail,
         emailRequest,

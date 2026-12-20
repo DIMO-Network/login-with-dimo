@@ -32,7 +32,7 @@ export type {
   LoginPrompt,
   RedirectResponseMode,
 } from './types/common.types';
-export type { DimoSDKOptions } from './config/sdkConfig';
+export type { DimoSDKOptions, InitializeDimoSDKParams } from './config/sdkConfig';
 
 // Export provision types
 export type { ProvisionResult, ProvisionDeveloperLicenseProps } from './types/provision.types';
