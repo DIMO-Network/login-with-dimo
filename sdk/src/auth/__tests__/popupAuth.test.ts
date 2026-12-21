@@ -93,6 +93,14 @@ describe('popupAuth', () => {
     expect(second.onSuccess).toHaveBeenCalledTimes(1);
   });
 
+  it('refuses jkt without dimoState before opening anything', () => {
+    const p = { ...payload(), clientId: 'did:dimo:app', jkt: 'NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs' };
+    popupAuth(p);
+    expect(open).not.toHaveBeenCalled();
+    expect(p.onError).toHaveBeenCalledTimes(1);
+    expect((p.onError as ReturnType<typeof vi.fn>).mock.calls[0][0].message).toMatch(/dimoState/);
+  });
+
   it('opens a new popup once the first is closed', () => {
     popupAuth(payload());
     popups[0].closed = true;

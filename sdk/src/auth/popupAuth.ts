@@ -1,4 +1,5 @@
 import { AuthPayload, DimoActionPayload } from '@dimo-types/index';
+import { appSignInParamsError } from '@utils/appSignIn';
 import { handleMessageForPopup } from '@utils/eventHandler';
 
 // A second click this soon after a popup opened is a double click: it focuses
@@ -16,6 +17,11 @@ export const popupAuth = (
   basePayload: AuthPayload,
   data?: DimoActionPayload
 ) => {
+  const invalid = appSignInParamsError(basePayload);
+  if (invalid) {
+    basePayload.onError(invalid);
+    return;
+  }
   if (
     current &&
     !current.popup.closed &&

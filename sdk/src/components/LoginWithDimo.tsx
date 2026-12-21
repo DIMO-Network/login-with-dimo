@@ -3,6 +3,7 @@ import React from 'react';
 import BaseDimoButton from './BaseDimoButton';
 import { EntryState, EventTypes } from '@enums/index';
 import {
+  AppSignInParams,
   ButtonLabels,
   BaseButtonProps,
   LoginButtonProps,
@@ -15,7 +16,8 @@ import { useResolvedBrand, formatBrandedLabel } from '@utils/brand';
 type LoginWithDimoProps = BaseButtonProps &
   LoginButtonProps &
   DocumentShareParams &
-  ButtonLabels;
+  ButtonLabels &
+  AppSignInParams;
 
 const LoginWithDimo: React.FC<LoginWithDimoProps> = ({
   mode,
@@ -39,6 +41,8 @@ const LoginWithDimo: React.FC<LoginWithDimoProps> = ({
   loginHint,
   powertrainTypes,
   brandOverride,
+  jkt,
+  dimoState,
 }) => {
   const brand = useResolvedBrand(brandOverride);
 
@@ -86,6 +90,8 @@ const LoginWithDimo: React.FC<LoginWithDimoProps> = ({
       emailRequest={emailRequest}
       prompt={prompt}
       loginHint={loginHint}
+      jkt={jkt}
+      dimoState={dimoState}
     />
   );
 };
